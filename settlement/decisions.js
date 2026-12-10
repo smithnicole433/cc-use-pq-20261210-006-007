@@ -1,5 +1,6 @@
 import { int, label, must } from '../terms/checks.js';
-import { digest, quote } from './subsidy.js';
+import { quote } from './subsidy.js';
+import { digest } from './digest.js';
 
 export function placeHold(state, raw, at) {
   const computed = quote(state, raw.application);

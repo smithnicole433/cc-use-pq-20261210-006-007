@@ -7,6 +7,8 @@ const loaders = {
   history: () => import('./history.js'),
   treasury: () => import('./treasury.js'),
   chart: () => import('./chart.js'),
+  adjustments: () => import('./adjustments.js'),
+  adjust: () => import('./adjust.js'),
 };
 const main = document.querySelector('main');
 const status = document.querySelector('#status');

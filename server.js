@@ -11,6 +11,7 @@ import { budgetCheck, projectCash } from './settlement/statistics.js';
 import { movements } from './settlement/calendar.js';
 import { movementExport } from './journal/exports.js';
 import { details, chart, statement } from './journal/statement.js';
+import { adjustmentBasis, adjustmentView, basisRows, listAdjustments, previewAdjustment } from './settlement/adjustment.js';
 
 const json = 'application/json';
 const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
@@ -69,6 +70,19 @@ function queries(journal, url, response) {
     must(!status || ['confirmed', 'cancelled', 'reserved'].includes(status), 'status', '状态无效');
     return { revision: state.revision, rows: list(state, region, status) };
   }
+  if (path === 'adjustments') {
+    return listAdjustments(state, args.get('county'));
+  }
+  if (path === 'adjustment') {
+    const id = Number(args.get('id'));
+    must(/^[1-9]\d{0,5}$/.test(args.get('id') ?? ''), 'adjustment', '调整编号无效');
+    const view = adjustmentView(state, id);
+    if (args.get('quote')) {
+      must(/^[1-9]\d{0,5}$/.test(args.get('quote')), 'quote', '凭据编号无效');
+      return adjustmentBasis(state, id, Number(args.get('quote')));
+    }
+    return view;
+  }
   must(['statement', 'chart', 'csv'].includes(path), 'route', '不存在该接口', 404);
   const id = args.get('id');
   must(id && /^[1-9]\d{0,5}$/.test(id), 'quote', '测算编号无效');
@@ -77,7 +91,7 @@ function queries(journal, url, response) {
   if (path === 'statement') {
     const year = args.get('year');
     must(!year || /^20\d\d$/.test(year), 'year', '年份无效');
-    return details(row, year);
+    return { ...details(row, year), basis: basisRows(state, row) };
   }
   response.setHeader('Content-Disposition', 'attachment; filename="quote-' + row.id + '.csv"');
   send(response, 200, 'text/csv', statement(row));
@@ -90,6 +104,9 @@ async function write(journal, request, response, path) {
   if (path === '/api/liquidity') return send(response, 200, json, projectCash(journal.snapshot(), payload));
   if (path === '/api/compare') return send(response, 200, json, competingQuotes(journal.snapshot(), payload));
   if (path === '/api/preview') return send(response, 200, json, quote(journal.snapshot(), payload));
+  if (path === '/api/adjustment-preview') {
+    return send(response, 200, json, previewAdjustment(journal.snapshot(), payload));
+  }
   const result = journal.perform(path.slice(5), payload.request, payload.data);
   send(response, result.replayed ? 200 : 201, json, result);
 }

@@ -13,13 +13,16 @@ test('实物构建包含按需报价、图形与额度组件，整包行为共�
   const split = await build('split', join(dir, 'split'));
   const single = await build('single', join(dir, 'single'));
   const main = split.chunks.find(row => row.entry);
-  assert.equal(main.dynamic.length, 5);
+  assert.equal(main.dynamic.length, 7);
   assert.equal(single.chunks.length, 1);
   assert.ok(main.size < single.chunks[0].size);
   assert.ok(main.brotli < single.chunks[0].brotli);
   assert.ok(!main.modules.includes('browser/cash-panel.js'));
   assert.ok(!main.modules.includes('browser/chart.js'));
+  assert.ok(!main.modules.includes('browser/adjust.js'));
   assert.ok(split.chunks.some(row => row.modules.includes('browser/treasury.js')));
+  assert.ok(split.chunks.some(row => row.modules.includes('browser/adjustments.js')));
+  assert.ok(split.chunks.some(row => row.modules.includes('browser/adjust.js')));
   assert.ok(single.chunks[0].modules.includes('browser/cash-panel.js'));
   for (const chunk of split.chunks) {
     assert.match(chunk.file, /^\/assets\/[a-z\d-]+-[a-f0-9]+\.js$/);

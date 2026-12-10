@@ -38,11 +38,28 @@ export async function render({ query, read, submit, report, refresh }) {
   const args = { id: query.get('id'), year: query.get('year') ?? '' };
   const row = await read('statement', args);
   const focus = query.get('at');
-  const parts = row.months.map(month => cells({ 'data-month': month.month, 'data-focus': month.month === focus ? 'true' : null },
-    [month.month, money(month.principal), money(month.interest), money(month.servicing),
-      money(month.offset), money(month.net), money(month.balance)]));
-  return [head('测算凭据', '逐月明细按预留发生时的条件保存。'),
+  const basis = new Map(row.basis.map(line => [line.month, line]));
+  const parts = row.months.map(month => {
+    const change = basis.get(month.month)?.adjusted;
+    return cells({ 'data-month': month.month,
+      'data-focus': month.month === focus ? 'true' : null,
+      'data-basis': change ? 'adjusted' : 'issued' },
+      [month.month, money(month.principal), money(month.interest), money(month.servicing),
+        money(month.offset), money(month.net), money(month.balance),
+        change ? money(change.net) + '（调整 ' + money(change.delta) + '）' : '按原签发抵扣']);
+  });
+  const adjusted = row.basis.filter(line => line.adjusted);
+  const adjustedTotal = adjusted.reduce((sum, line) => sum + line.adjusted.delta, 0);
+  const adjustmentCard = adjusted.length ? h('section', { class: 'card',
+    'data-adjusted-periods': adjusted.length, 'data-adjusted-delta': adjustedTotal },
+    h('h2', {}, '调整后待缴期次'),
+    h('p', {}, '以下期次尚未按旧贴息实际抵扣，自政策生效月起按新金额缴款；原签发承诺仍逐期保留在下表。'),
+    table(['付款月', '原签发净还款', '调整后净还款', '贴息差额'], adjusted.map(line =>
+      cells({ 'data-adjusted-month': line.month }, [line.month, money(line.issuedNet),
+        money(line.adjusted.net), money(line.adjusted.delta)])))) : null;
+  return [head('测算凭据', '逐月明细按预留发生时的条件保存，已抵扣期次可与原签发核对。'),
     h('div', { class: 'columns' }, accounting(row), row.status === 'reserved' ? reviewBook(row, submit, report, refresh) : null),
+    adjustmentCard,
     h('section', { class: 'card' }, h('h2', {}, '年度还款汇总'), table(['年度', '期数', '本金', '利息',
       '服务费', '贴息', '净还款'], row.fiscal.map(item => cells({ 'data-year': item.year }, [
       link(item.year, { view: 'history', id: row.id, year: item.year }),
@@ -54,6 +71,6 @@ export async function render({ query, read, submit, report, refresh }) {
     h('section', { class: 'card' }, h('h2', {}, '还款明细'),
       h('nav', { 'aria-label': '明细年度' }, link('所有期次', { view: 'history', id: row.id }),
         row.years.map(year => link(year + ' 年', { view: 'history', id: row.id, year }))),
-      parts.length ? table(['月份', '本金', '利息', '服务费', '贴息', '净还款', '剩余本金'], parts) :
+      parts.length ? table(['月份', '本金', '利息', '服务费', '贴息', '净还款', '剩余本金', '调整依据'], parts) :
       h('p', {}, '所选年度没有还款。'))];
 }

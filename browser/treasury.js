@@ -23,8 +23,10 @@ export async function render({ query, read, go }) {
     h('h2', {}, selected.title + ' · ' + year),
     h('p', {}, '总额 ' + money(data.pools.ceiling) + ' · 可用 ' + money(data.pools.available)),
     h('p', {}, '已预留 ' + money(data.pools.reserved) + ' · 已确认 ' + money(data.pools.confirmed)),
-    h('a', { download: true, href: '/api/movement-csv?' + new URLSearchParams({ county: selected.id, year }) },
-      '下载额度变动 CSV'));
+    h('nav', { 'aria-label': '年度账册办理' },
+      h('a', { download: true, href: '/api/movement-csv?' + new URLSearchParams({ county: selected.id, year }) },
+        '下载额度变动 CSV'),
+      link('进入贴息调整工作区', { view: 'adjustments', county: selected.id })));
   return [head('年度额度账册'), h('div', { class: 'columns' }, form, summary),
     data.rows.length ? table(['次序', '凭据', '门店', '动作', '变动后可用', '时间 UTC'], data.rows.map(row =>
       cells({ 'data-movement': row.status }, [row.sequence, link('#' + row.id, { view: 'history', id: row.id }),

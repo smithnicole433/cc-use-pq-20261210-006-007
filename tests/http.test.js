@@ -101,6 +101,63 @@ test(' HTTP 竞态组只采纳一份原报价，参数失败保留状态', async
   assert.equal(stats.ceiling, stats.available + stats.reserved);
 });
 
+test('调整预览、待发布工作区、发布与老凭据调整后待缴在同一账册贯通', async t => {
+  const { get, post } = await start(t);
+  const flow = (await (await post('compare', { primary: app, alternative: { ...app, product: 'evenly' } })).json());
+  const hold = await post('reserve', { request: 'adjust-http-1', data: {
+    application: app, stamp: flow.primary.stamp, merchant: '后街门店', operator: '值班员' } });
+  assert.equal(hold.status, 201);
+  const cut = { county: 'field', policy: 'reopen', effective: '2028-01',
+    monthlyRate: 3000, monthlyCap: 21000, annualCap: 126000 };
+  const preview = await post('adjustment-preview', cut);
+  assert.equal(preview.status, 200);
+  const draft = await preview.json();
+  assert.equal(draft.summary.firstMonth, '2028-01');
+  assert.ok(draft.summary.releasedTotal > 0);
+  // 发布前调整列表里没有记录，新申请仍旧口径。
+  const empty = await (await get('/api/adjustments')).json();
+  assert.deepEqual(empty.rows, []);
+  const saved = await post('adjustment-draft', { request: 'adjust-http-2',
+    data: { data: cut, operator: '复核员' } });
+  assert.equal(saved.status, 201);
+  const item = (await saved.json()).result;
+  assert.equal(item.status, 'draft');
+  const workspace = await (await get('/api/adjustment?id=' + item.id)).json();
+  assert.equal(workspace.impact.length, 1);
+  assert.equal(workspace.summary.firstMonth, '2028-01');
+  const basis = await (await get('/api/adjustment?id=' + item.id + '&quote=1')).json();
+  assert.equal(basis.periods[0].month, '2028-01');
+  assert.ok(basis.periods[0].newOffset < basis.periods[0].oldOffset);
+  assert.equal(basis.periods[0].newOffset - basis.periods[0].oldOffset, basis.periods[0].delta);
+  // 发布前凭据页不显示调整后待缴。
+  const before = await (await get('/api/statement?id=1')).json();
+  assert.ok(before.basis.every(row => row.adjusted === null));
+  const published = await post('adjustment-publish', { request: 'adjust-http-3', data: {
+    id: item.id, draft: item.draft, operator: '复核员' } });
+  assert.equal(published.status, 201);
+  assert.equal((await published.json()).result.status, 'published');
+  // 重复发布与重复草稿都被拒绝。
+  assert.equal((await post('adjustment-publish', { request: 'adjust-http-4', data: {
+    id: item.id, draft: item.draft, operator: '复核员' } })).status, 409);
+  assert.equal((await post('adjustment-draft', { request: 'adjust-http-5',
+    data: { data: cut, operator: '复核员' } })).status, 409);
+  // 发布后：老凭据可查调整后待缴，新申请的 2028-01 按新口径。
+  const after = await (await get('/api/statement?id=1')).json();
+  const changed = after.basis.filter(row => row.adjusted);
+  assert.equal(changed.length, 10);
+  assert.equal(changed[0].month, '2028-01');
+  assert.ok(changed[0].adjusted.offset < changed[0].issuedOffset);
+  const fresh = await (await post('preview', app)).json();
+  assert.equal(fresh.flow.months.find(row => row.month === '2028-01').offset, changed[0].adjusted.offset);
+  assert.equal(fresh.flow.months.find(row => row.month === '2027-11').basis, 'issued');
+  const list = await (await get('/api/adjustments?county=field')).json();
+  assert.equal(list.rows.length, 1);
+  assert.equal(list.rows[0].status, 'published');
+  // 无效编号返回结构化错误。
+  assert.equal((await get('/api/adjustment?id=abc')).status, 400);
+  assert.equal((await get('/api/adjustment?id=99')).status, 404);
+});
+
 test('缓存区分固定构建资源和办理结果，异常请求只返回结构化错误', async t => {
   const { address, get, post } = await start(t);
   const index = await get('/');

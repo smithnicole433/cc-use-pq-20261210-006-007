@@ -1,47 +1,30 @@
-import { createHash } from 'node:crypto';
-import { county, policy } from '../terms/catalog.js';
-import { normalized, rounded } from '../terms/checks.js';
+import { policy } from '../terms/catalog.js';
+import { rounded } from '../terms/checks.js';
 import { annualCost, application, cashflow, totals } from '../terms/cashflow.js';
+import { digest } from './digest.js';
+import { budget, ruleForMonth } from './adjustment.js';
 
-export function digest(payload) {
-  return createHash('sha256').update(JSON.stringify(normalized(payload))).digest('hex');
-}
+// 向后兼容：既有模块仍可从补贴模块取年度池，实现已移至调整模块。
+export { budget };
 
-export function budget(state, countyId) {
-  const depot = county(countyId);
-  const sums = Object.entries(depot.annual).map(([year, ceiling]) =>
-    [year, { ceiling, reserved: 0, confirmed: 0, available: ceiling }]);
-  const pools = Object.fromEntries(sums);
-  for (const quote of state.quotes) {
-    if (quote.flow.app.county !== countyId || quote.status === 'cancelled') continue;
-    const key = quote.status === 'confirmed' ? 'confirmed' : 'reserved';
-    for (const row of quote.flow.months) {
-      const slot = pools[row.month.slice(0, 4)];
-      if (slot) {
-        slot[key] += row.offset;
-        slot.available -= row.offset;
-      }
-    }
-  }
-  return pools;
-}
-
-function subsidy(flow, funds) {
+function subsidy(state, flow, funds) {
   const rule = policy(flow.app.policy);
   const used = {};
   const accepted = rule.uses.includes(flow.app.use) && flow.app.term >= rule.minTerm;
   return flow.months.map(line => {
     const year = line.month.slice(0, 4);
     const current = used[year] ?? 0;
+    const active = ruleForMonth(state, flow.app, line.month);
     const available = (funds[year]?.available ?? 0) - current;
-    const potential = rounded(line.interest, rule.monthlyRate, 10000);
+    const potential = rounded(line.interest, active.monthlyRate, 10000);
     const eligible = accepted && line.month <= rule.end;
-    const cap = Math.min(potential, rule.monthlyCap, rule.annualCap - current);
+    const cap = Math.min(potential, active.monthlyCap, active.annualCap - current);
     const offset = eligible ? Math.max(0, Math.min(cap, available)) : 0;
     const reason = !accepted ? 'purpose' : !eligible ? 'expired' : !cap ? 'annual-cap' :
       offset < cap ? 'pool' : 'applied';
     used[year] = current + offset;
-    return { ...line, offset, net: line.gross - offset, reason };
+    return { ...line, offset, net: line.gross - offset, reason,
+      basis: active === rule ? 'issued' : 'adjusted' };
   });
 }
 
@@ -49,7 +32,7 @@ export function quote(state, raw) {
   const app = application(raw);
   const flow = cashflow(app);
   const pools = budget(state, app.county);
-  flow.months = subsidy(flow, pools);
+  flow.months = subsidy(state, flow, pools);
   const total = totals(flow);
   const annual = { gross: annualCost(flow, false), net: annualCost(flow, true) };
   return { flow, total, annual, pools, stamp: digest({ flow, total, annual, pools }) };
