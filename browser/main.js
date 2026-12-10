@@ -6,6 +6,7 @@ const loaders = {
   records: () => import('./register.js'),
   history: () => import('./history.js'),
   treasury: () => import('./treasury.js'),
+  adjust: () => import('./adjust.js'),
   chart: () => import('./chart.js'),
 };
 const main = document.querySelector('main');

@@ -1,10 +1,12 @@
-export const statusNames = { reserved: '已预留', confirmed: '已确认', cancelled: '已释放' };
+export const statusNames = { reserved: '已预留', confirmed: '已确认', cancelled: '已释放', adjusted: '调整释放' };
 export const reasons = { applied: '按规则计入', pool: '年度池不足', 'annual-cap': '达到单笔年度上限',
   expired: '已超政策期', purpose: '用途或期数不适用' };
+
 const yen = new Intl.NumberFormat('zh-CN', { currency: 'CNY', style: 'currency' });
 
 export const money = cents => yen.format(cents / 100);
 export const rate = value => (value / 100).toFixed(2) + '%';
+export const ratio = value => (value / 100).toFixed(2) + '%';
 
 export function h(tag, attrs = {}, ...children) {
   const element = document.createElement(tag);

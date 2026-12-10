@@ -19,20 +19,42 @@ export function movements(state, region, year, start, limit) {
     if (!item.outcome) return [begin];
     return [begin, { ...begin, at: item.outcome.at, revision: item.outcome.revision, status: item.outcome.status }];
   });
-  events.sort((a, b) => a.revision - b.revision);
+  for (const adj of state.adjustments ?? []) {
+    if (adj.county !== region || adj.year !== year || adj.status !== 'published') continue;
+    for (const cert of adj.impact?.certificates ?? []) {
+      if (!cert.release) continue;
+      events.push({ id: cert.id, at: adj.publishedAt, revision: adj.publishRevision, kind: 1,
+        amount: cert.release, status: 'adjusted', merchant: cert.merchant, adjustment: adj.id,
+        bucket: cert.status === 'confirmed' ? 'confirmed' : 'reserved', effective: adj.effective });
+    }
+  }
+  events.sort((a, b) => a.revision - b.revision || (a.kind ?? 0) - (b.kind ?? 0));
   let available = opening;
   let confirmed = 0;
   let reserved = 0;
+  const corrections = new Map();
   const rows = events.map(row => {
     if (row.status === 'reserved') {
       available -= row.amount;
       reserved += row.amount;
     } else if (row.status === 'cancelled') {
+      const cut = corrections.get(row.id) ?? 0;
+      available += row.amount - cut;
+      reserved -= row.amount - cut;
+      corrections.delete(row.id);
+    } else if (row.status === 'confirmed') {
+      const cut = corrections.get(row.id) ?? 0;
+      const moved = row.amount - cut;
+      confirmed += moved;
+      reserved -= moved;
+      corrections.delete(row.id);
+    } else if (row.status === 'adjusted') {
       available += row.amount;
-      reserved -= row.amount;
-    } else {
-      confirmed += row.amount;
-      reserved -= row.amount;
+      if (row.bucket === 'confirmed') confirmed -= row.amount;
+      else {
+        reserved -= row.amount;
+        corrections.set(row.id, (corrections.get(row.id) ?? 0) + row.amount);
+      }
     }
     return { ...row, available, confirmed, reserved };
   });

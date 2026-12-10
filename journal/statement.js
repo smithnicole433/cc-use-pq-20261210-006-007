@@ -1,6 +1,8 @@
 import { csv } from './exports.js';
 import { losses } from '../settlement/calendar.js';
 import { verifyDecision } from '../settlement/decisions.js';
+import { effectiveMonths, publishedAdjustment } from '../settlement/adjustment.js';
+import { policy } from '../terms/catalog.js';
 
 function header(row) {
   return { id: row.id, at: row.at, merchant: row.merchant, certificate: row.certificate,
@@ -25,16 +27,49 @@ function fiscal(flow) {
   return [...grouped.values()];
 }
 
-export function details(row, year) {
+function overlays(row, state) {
+  if (!state) return [];
+  const years = [...new Set(row.flow.months.map(line => line.month.slice(0, 4)))];
+  const seen = new Set();
+  const result = [];
+  for (const year of years) {
+    const adj = publishedAdjustment(state, row.flow.app, year);
+    if (!adj || seen.has(adj.id)) continue;
+    seen.add(adj.id);
+    result.push({ id: adj.id, county: adj.county, year: adj.year, policy: adj.policy,
+      policyTitle: policy(adj.policy).title, use: adj.use, effective: adj.effective,
+      rate: adj.rate, oldRate: policy(adj.policy).monthlyRate,
+      publishedAt: adj.publishedAt, publishedBy: adj.publishedBy, note: adj.note });
+  }
+  return result;
+}
+
+export function details(row, year, state = null) {
   verifyDecision(row);
   const rows = row.flow.months;
   const plans = [...new Set(rows.map(line => line.month.slice(0, 4)))];
+  const effective = state ? effectiveMonths(row, state) : new Map();
+  const pick = line => {
+    const live = effective.get(line.month);
+    const effectiveOffset = live?.offset ?? line.offset;
+    return { ...line, offset: line.offset,
+      effectiveOffset,
+      effectiveNet: line.gross - effectiveOffset,
+      settled: live?.settled ?? false,
+      adjusted: live?.adjusted ?? false,
+      ...(live?.settledAt ? { settledAt: live.settledAt } : {}) };
+  };
+  const scoped = year ? rows.filter(line => line.month.startsWith(year + '-')) : rows;
   return {
     ...header(row),
     years: plans,
     fiscal: fiscal(row.flow),
     reasons: losses(row.flow),
-    months: year ? rows.filter(line => line.month.startsWith(year + '-')) : rows,
+    overlays: overlays(row, state),
+    deductions: Object.entries(row.deductions ?? {}).map(([month, item]) =>
+      ({ month, at: item.at, operator: item.operator, offset: item.offset }))
+      .sort((a, b) => a.month.localeCompare(b.month)),
+    months: scoped.map(pick),
   };
 }
 

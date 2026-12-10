@@ -19,15 +19,19 @@ export async function render({ query, read, go }) {
     data.start > 0 ? link('上一页', { ...params, start: Math.max(data.start - data.limit, 0) }) : null,
     data.start + data.limit < data.total ? link('下一页', { ...params, start: data.start + data.limit }) : null,
     h('span', {}, data.total + ' 次变动'));
+  const adjustEntry = h('a', { class: 'adjust-entry', 'data-adjust-entry': '',
+    href: '/?' + new URLSearchParams({ view: 'adjust', county: selected.id, year }) },
+    '办理 ' + year + ' 财年后续月份贴息比例调整 →');
   const summary = h('section', { class: 'card', 'data-available': data.pools.available },
     h('h2', {}, selected.title + ' · ' + year),
     h('p', {}, '总额 ' + money(data.pools.ceiling) + ' · 可用 ' + money(data.pools.available)),
     h('p', {}, '已预留 ' + money(data.pools.reserved) + ' · 已确认 ' + money(data.pools.confirmed)),
-    h('a', { download: true, href: '/api/movement-csv?' + new URLSearchParams({ county: selected.id, year }) },
-      '下载额度变动 CSV'));
+    h('div', { class: 'line' }, adjustEntry,
+      h('a', { download: true, href: '/api/movement-csv?' + new URLSearchParams({ county: selected.id, year }) },
+        '下载额度变动 CSV')));
   return [head('年度额度账册'), h('div', { class: 'columns' }, form, summary),
     data.rows.length ? table(['次序', '凭据', '门店', '动作', '变动后可用', '时间 UTC'], data.rows.map(row =>
       cells({ 'data-movement': row.status }, [row.sequence, link('#' + row.id, { view: 'history', id: row.id }),
-        row.merchant, statusNames[row.status], money(row.available), row.at]))) :
+        row.merchant, statusNames[row.status] ?? row.status, money(row.available), row.at]))) :
       h('p', {}, '该年度没有额度变动。'), pager];
 }

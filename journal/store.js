@@ -5,6 +5,7 @@ import { directory } from '../terms/catalog.js';
 import { must } from '../terms/checks.js';
 import { budget, digest } from '../settlement/subsidy.js';
 import { placeHold, resolveHold, verifyDecision } from '../settlement/decisions.js';
+import { createAdjustment, publishAdjustment, recordDeduction } from '../settlement/adjustment.js';
 
 const schema = `
 CREATE TABLE IF NOT EXISTS ledger (
@@ -16,11 +17,13 @@ CREATE TABLE IF NOT EXISTS actions (
   result TEXT NOT NULL CHECK(json_valid(result))
 ) STRICT;
 `;
-const actions = { reserve: placeHold, conclude: resolveHold };
+const actions = { reserve: placeHold, conclude: resolveHold,
+  'save-adjust': createAdjustment, 'publish-adjust': publishAdjustment, 'deduct-period': recordDeduction };
 
 function check(state) {
   must(Array.isArray(state.quotes) && Number.isSafeInteger(state.revision) && state.revision >= state.quotes.length,
     'storage', '额度账册损坏', 500);
+  state.adjustments ??= [];
   const revisions = [];
   for (const [index, row] of state.quotes.entries()) {
     must(row.id === index + 1, 'storage', '测算编号失去连续性', 500);
@@ -30,9 +33,19 @@ function check(state) {
       must(row.outcome.revision > row.revision, 'storage', '确认早于预留', 500);
       revisions.push(row.outcome.revision);
     }
+    for (const deduction of Object.values(row.deductions ?? {})) revisions.push(deduction.revision);
   }
-  must(revisions.sort((a, b) => a - b).length === state.revision &&
-    revisions.every((revision, i) => revision === i + 1), 'storage', '额度变动次序不完整', 500);
+  for (const adjustment of state.adjustments) {
+    revisions.push(adjustment.revision);
+    if (adjustment.status === 'published') {
+      must(adjustment.publishRevision > adjustment.revision, 'storage', '发布早于建单', 500);
+      revisions.push(adjustment.publishRevision);
+    }
+  }
+  const ordered = revisions.sort((a, b) => a - b);
+  must(ordered.length === state.revision &&
+    ordered.every((revision, i) => revision === i + 1) &&
+    new Set(ordered).size === ordered.length, 'storage', '额度变动次序不完整', 500);
   for (const county of directory().counties) {
     must(Object.values(budget(state, county.id)).every(row => row.available >= 0),
       'storage', '年度池超出预算', 500);
@@ -48,10 +61,12 @@ export function openJournal(filename, clock = () => new Date()) {
     must([0, 1].includes(version), 'storage', '额度账册版本不受支持', 500);
     db.exec('BEGIN IMMEDIATE;' + schema);
     db.prepare('INSERT OR IGNORE INTO ledger(slot,payload) VALUES(1,?)')
-      .run(JSON.stringify({ revision: 0, quotes: [] }));
+      .run(JSON.stringify({ revision: 0, quotes: [], adjustments: [] }));
     db.exec('PRAGMA user_version=1; COMMIT;');
     must(db.prepare('PRAGMA quick_check').get().quick_check === 'ok', 'storage', '账册完整性检查失败', 500);
-    check(JSON.parse(db.prepare('SELECT payload FROM ledger WHERE slot=1').get().payload));
+    const initial = JSON.parse(db.prepare('SELECT payload FROM ledger WHERE slot=1').get().payload);
+    initial.adjustments ??= [];
+    check(initial);
   } catch (error) {
     db.close();
     throw error;
