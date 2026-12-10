@@ -1,0 +1,36 @@
+:root { font: 16px/1.55 system-ui, sans-serif; color: #1e2a32; background: #edf2f1; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: #22534f; }
+.banner { background: #163b3d; color: #fafafb; display: flex; align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px 24px; min-height: 64px; padding: 12px clamp(16px, 7vw, 92px); }
+.banner > a { font-size: 1.28rem; text-decoration: none; }
+.banner a { color: inherit; }
+nav { display: flex; flex-wrap: wrap; gap: 8px 17px; align-items: center; }
+nav a { padding: 7px 0; }
+a[aria-current="page"] { font-weight: 700; text-decoration-thickness: 2px; }
+main, #status { width: min(1090px, calc(100% - 34px)); margin: 22px auto; }
+main > * + * { margin-top: 14px; }
+h1, h2, h3, p { margin: 0 0 9px; }
+h1 { font-size: clamp(1.65rem, 4vw, 2.7rem); }
+h2 { font-size: 1.19rem; }
+.card, form { background: #fff; border: 1px solid #baccc9; padding: 15px; border-radius: 6px; min-width: 0; }
+form, label, .stack { display: grid; gap: 11px; }
+.columns, .pair, .tiles { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.tiles { grid-template-columns: repeat(auto-fit, minmax(min(100%, 218px), 1fr)); }
+.line { display: flex; align-items: center; flex-wrap: wrap; gap: 9px 13px; }
+input, select, button { font: inherit; min-height: 42px; padding: 6px 9px; border-radius: 4px; }
+input, select { width: 100%; background: #fdfefe; border: 1px solid #879fa0; color: inherit; min-width: 0; }
+button { border: 1px solid #214e4c; background: #214e4c; color: white; justify-self: start; cursor: pointer; }
+button:disabled { opacity: 0.58; cursor: default; }
+:focus-visible { outline: 3px solid #9d6429; outline-offset: 3px; }
+.muted { color: #476161; }
+.warning { color: #8b331b; }
+.hash { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #d3e2e0; }
+canvas { width: 100%; height: auto; display: block; }
+#status:empty { margin: 0; }
+@media (max-width: 660px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+[data-focus="true"] { background: #d6ebe7; font-weight: 700; }
